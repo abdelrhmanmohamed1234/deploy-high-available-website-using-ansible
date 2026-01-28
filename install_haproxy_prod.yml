@@ -1,0 +1,58 @@
+---
+- name: Install and configure HAProxy for production backend
+  hosts: prod
+  become: yes
+
+  vars:
+    haproxy_listen_port: 80
+    backend_webservers:
+      - { name: node-01, ip: 172.20.10.4 }
+      - { name: node-02, ip: 172.20.10.5 }
+
+  tasks:
+    - name: Install HAProxy
+      dnf:
+        name: haproxy
+        state: present
+
+    - name: Stop HAProxy if running
+      service:
+        name: haproxy
+        state: stopped
+      ignore_errors: yes
+
+    - name: Ensure HAProxy runtime directory exists
+      file:
+        path: /run/haproxy
+        state: directory
+        owner: haproxy
+        group: haproxy
+        mode: '0755'
+
+    - name: Ensure SELinux context for HAProxy runtime dir
+      command: >
+        semanage fcontext -a -t var_run_t "/run/haproxy(/.*)?"
+      ignore_errors: yes
+
+    - name: Restore SELinux context for HAProxy runtime dir
+      command: restorecon -Rv /run/haproxy
+
+    - name: Deploy HAProxy configuration from template
+      template:
+        src: haproxy.cfg.j2
+        dest: /etc/haproxy/haproxy.cfg
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Validate HAProxy configuration
+      command: haproxy -c -f /etc/haproxy/haproxy.cfg
+      register: haproxy_check
+      failed_when: "'Configuration file is valid' not in haproxy_check.stdout"
+
+    - name: Start and enable HAProxy
+      service:
+        name: haproxy
+        state: started
+        enabled: yes
+

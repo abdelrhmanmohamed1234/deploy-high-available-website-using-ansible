@@ -1,0 +1,55 @@
+---
+- name: Install and configure Squid Proxy
+  hosts: localhost
+  connection: local
+  become: yes
+
+  tasks:
+    - name: Install Squid
+      dnf:
+        name: squid
+        state: present
+
+    - name: Ensure firewalld is installed
+      dnf:
+        name: firewalld
+        state: present
+
+    - name: Ensure firewalld is running
+      service:
+        name: firewalld
+        state: started
+        enabled: yes
+
+    - name: Open Squid port using firewall-cmd
+      command: firewall-cmd --permanent --add-port=3128/tcp
+      register: firewall_cmd
+      changed_when: "'success' in firewall_cmd.stdout"
+      failed_when: firewall_cmd.rc != 0 and "'ALREADY_ENABLED' not in firewall_cmd.stderr"
+
+    - name: Reload firewall
+      command: firewall-cmd --reload
+
+    - name: Start and enable Squid service
+      service:
+        name: squid
+        state: started
+        enabled: yes
+
+    - name: Configure squid.conf
+      copy:
+        dest: /etc/squid/squid.conf
+        content: |
+          http_port 3128
+
+          acl localnet src 0.0.0.0/0
+          http_access allow localnet
+          http_access deny all
+      notify: Restart Squid
+
+  handlers:
+    - name: Restart Squid
+      service:
+        name: squid
+        state: restarted
+

@@ -1,0 +1,34 @@
+---
+- name: Deploy dynamic website showing node hostname
+  hosts: prod
+  become: yes
+
+  tasks:
+    - name: Get hostname of the VM
+      command: hostname
+      register: vm_hostname
+
+    - name: Deploy small website with dynamic node name
+      copy:
+        dest: /var/www/html/index.html
+        content: |
+          <html>
+            <head>
+              <title>Welcome</title>
+            </head>
+            <body>
+              <h1>Welcome to Ansible Project!</h1>
+              <p>Welcome from {{ vm_hostname.stdout }}</p>
+            </body>
+          </html>
+        owner: apache
+        group: apache
+        mode: '0644'
+      notify: Restart httpd
+
+  handlers:
+    - name: Restart httpd
+      service:
+        name: httpd
+        state: restarted
+

@@ -1,0 +1,40 @@
+---
+- name: Install and configure HTTPD on port 8080
+  hosts: prod
+  become: yes
+
+  tasks:
+    - name: Install httpd
+      dnf:
+        name: httpd
+        state: present
+
+    - name: Configure httpd to listen on port 8080
+      lineinfile:
+        path: /etc/httpd/conf/httpd.conf
+        regexp: '^Listen '
+        line: 'Listen 8080'
+        backup: yes
+      notify: Restart httpd
+
+    - name: Ensure httpd service is started and enabled
+      service:
+        name: httpd
+        state: started
+        enabled: yes
+
+    - name: Open port 8080 in firewall
+      command: firewall-cmd --permanent --add-port=8080/tcp
+      register: firewall_cmd
+      changed_when: "'success' in firewall_cmd.stdout"
+      failed_when: firewall_cmd.rc != 0 and "'ALREADY_ENABLED' not in firewall_cmd.stderr"
+
+    - name: Reload firewall
+      command: firewall-cmd --reload
+
+  handlers:
+    - name: Restart httpd
+      service:
+        name: httpd
+        state: restarted
+

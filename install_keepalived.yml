@@ -1,0 +1,47 @@
+---
+- name: Install and configure Keepalived on HAProxy nodes
+  hosts: prod
+  become: yes
+
+  vars:
+    keepalived_vip: 172.20.10.100       # Virtual IP for HAProxy
+    keepalived_interface: enp0s3          # Change to your interface
+    keepalived_auth_pass: 42Secure      # VRRP authentication password
+
+  tasks:
+    - name: Install Keepalived
+      dnf:
+        name: keepalived
+        state: present
+
+    - name: Ensure system can bind nonlocal IPs
+      ansible.builtin.command: sysctl -w net.ipv4.ip_nonlocal_bind=1
+
+    - name: Persist net.ipv4.ip_nonlocal_bind in /etc/sysctl.conf
+      ansible.builtin.lineinfile:
+        path: /etc/sysctl.conf
+        regexp: '^net.ipv4.ip_nonlocal_bind'
+        line: 'net.ipv4.ip_nonlocal_bind=1'
+        state: present
+
+    - name: Disable SELinux temporarily to allow VIP
+      ansible.builtin.command: setenforce 0
+      ignore_errors: yes
+
+    - name: Deploy Keepalived configuration
+      template:
+        src: keepalived.conf.j2
+        dest: /etc/keepalived/keepalived.conf
+        owner: root
+        group: root
+        mode: '0644'
+      vars:
+        state: "{{ 'MASTER' if inventory_hostname == 'node-01' else 'BACKUP' }}"
+        priority: "{{ 101 if inventory_hostname == 'node-01' else 100 }}"
+
+    - name: Enable and start Keepalived
+      service:
+        name: keepalived
+        state: started
+        enabled: yes
+
